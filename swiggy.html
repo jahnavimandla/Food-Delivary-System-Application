@@ -1,0 +1,1823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swiggy Clone — Interactive Food Delivery Preview</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            swiggy: {
+              orange: '#FC8019',
+              dark: '#E26F0C',
+              soft: '#FFF3E8',
+              charcoal: '#282C3F',
+              muted: '#686B78',
+              green: '#1BA672',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom scrollbar and drawer transitions */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d4d5d9;
+      border-radius: 9999px;
+    }
+    .drawer-backdrop {
+      transition: opacity 0.25s ease;
+    }
+    .cart-panel {
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="bg-[#F8F9FA] text-swiggy-charcoal font-sans antialiased min-h-screen flex flex-col">
+  <!-- Top Mode Banner: Shows Preview Mode vs Local Spring Boot Backend -->
+  <div id="modeBanner" class="bg-amber-50 border-b border-amber-200 text-amber-950 px-4 py-2 text-xs sm:text-sm">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="modeDot" class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span id="modeText" class="font-medium">
+          Running in <strong>Interactive Preview Mode</strong> (sample menu &amp; local orders active out of the box).
+        </span>
+        <span class="hidden md:inline text-amber-800/80">
+          Can connect to Spring Boot at <code class="px-1.5 py-0.5 bg-amber-100 rounded font-mono text-xs">http://localhost:8080/api</code>.
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="toggleModeBtn"
+          type="button"
+          onclick="toggleDataSourceMode()"
+          class="px-3 py-1 rounded-full text-xs font-semibold bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 transition cursor-pointer shadow-2xs"
+        >
+          Switch to Spring Boot API
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sticky Swiggy-Style Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-200/80 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Location -->
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          onclick="resetAllFilters()"
+          class="flex items-center gap-2 text-left group cursor-pointer focus:outline-none"
+        >
+          <span class="w-10 h-10 rounded-xl bg-swiggy-orange text-white flex items-center justify-center font-black text-xl shadow-sm group-hover:bg-swiggy-dark transition">
+            S
+          </span>
+          <div>
+            <span class="block text-lg sm:text-xl font-black tracking-tight text-swiggy-charcoal leading-none">
+              SWIGGY <span class="text-swiggy-orange text-xs font-bold uppercase align-top">Clone</span>
+            </span>
+            <span class="text-xs text-swiggy-muted flex items-center gap-1 mt-1">
+              <span class="font-semibold text-swiggy-charcoal underline decoration-swiggy-orange decoration-2 underline-offset-2">Hyderabad</span>
+              <span>• Telangana, India</span>
+            </span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Search Input -->
+      <div class="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 max-w-md">
+        <div class="relative">
+          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm">🔍</span>
+          <input
+            id="searchInput"
+            type="text"
+            oninput="applyFilters()"
+            placeholder="Search restaurants, biryani, burgers, dosa..."
+            class="w-full pl-9 pr-9 py-2 text-sm bg-gray-100/90 border border-transparent focus:bg-white focus:border-swiggy-orange rounded-xl outline-none transition"
+          />
+          <button
+            id="clearSearchBtn"
+            type="button"
+            onclick="clearSearch()"
+            aria-label="Clear search"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-500 hover:text-gray-800 px-1.5 py-0.5 rounded cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Action Buttons: My Orders & Cart -->
+      <div class="order-2 sm:order-3 flex items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          onclick="openOrdersModal()"
+          class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-gray-100 hover:bg-gray-200/80 text-swiggy-charcoal flex items-center gap-1.5 transition cursor-pointer"
+        >
+          <span>📦</span>
+          <span>My Orders</span>
+          <span id="ordersBadge" class="ml-0.5 px-1.5 py-0.2 text-xs rounded-full bg-swiggy-charcoal text-white font-bold">0</span>
+        </button>
+
+        <button
+          type="button"
+          onclick="openCartDrawer()"
+          class="px-4 py-2 rounded-xl text-sm font-bold bg-swiggy-orange hover:bg-swiggy-dark text-white flex items-center gap-2 shadow-sm transition cursor-pointer"
+        >
+          <span>🛒</span>
+          <span>Cart</span>
+          <span id="cartCountBadge" class="px-2 py-0.5 text-xs rounded-full bg-white text-swiggy-orange font-extrabold">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+    <!-- Hero / Quick Status Strip -->
+    <section class="mb-6 bg-gradient-to-r from-[#FFF3E8] via-white to-[#FFF8F2] border border-orange-200/70 rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white border border-orange-200 text-xs font-semibold text-swiggy-dark mb-2">
+          <span id="statusPillDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="statusPillText">Preview Mode Active • Instant Mock API</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-swiggy-charcoal">
+          Craving something delicious?
+        </h1>
+        <p class="text-sm text-swiggy-muted mt-1">
+          Pick a restaurant to browse its menu, add items to your cart, place an order, and track order history.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs text-swiggy-muted bg-white/80 p-3 rounded-xl border border-gray-200/70">
+        <div>
+          <span class="block font-bold text-swiggy-charcoal">Backend Endpoint</span>
+          <code class="text-[11px] text-swiggy-dark">http://localhost:8080/api</code>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter Chips & Section Header -->
+    <section class="mb-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-swiggy-charcoal">
+            What's on your mind?
+          </h2>
+          <p class="text-xs sm:text-sm text-swiggy-muted mt-0.5">
+            Explore 13 top restaurant chains &amp; 80+ delicious dishes
+          </p>
+        </div>
+
+        <!-- Pure Veg Switch Toggle -->
+        <label class="inline-flex items-center gap-2.5 bg-white border border-gray-200 px-3.5 py-2 rounded-full shadow-2xs cursor-pointer select-none self-start sm:self-auto">
+          <span class="text-xs sm:text-sm font-bold text-emerald-700 flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-xs border border-emerald-600 flex items-center justify-center">
+              <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+            </span>
+            Pure Veg Only
+          </span>
+          <input id="vegOnlySwitch" type="checkbox" onchange="applyFilters()" class="sr-only peer" />
+          <div class="relative w-10 h-5 bg-gray-200 rounded-full peer peer-checked:bg-emerald-600 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+        </label>
+      </div>
+
+      <!-- Category Quick-Filter Bar -->
+      <div id="categoryBar" class="flex items-center gap-2.5 overflow-x-auto pb-3 mb-4">
+        <button
+          type="button"
+          data-category="ALL"
+          onclick="setCategory('ALL')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-swiggy-orange text-white border-swiggy-orange shadow-xs"
+        >
+          <span>🍽️</span>
+          <span>All Cuisines</span>
+        </button>
+        <button
+          type="button"
+          data-category="Biryani"
+          onclick="setCategory('Biryani')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange"
+        >
+          <span>🍛</span>
+          <span>Biryani</span>
+        </button>
+        <button
+          type="button"
+          data-category="Pizza"
+          onclick="setCategory('Pizza')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange"
+        >
+          <span>🍕</span>
+          <span>Pizza</span>
+        </button>
+        <button
+          type="button"
+          data-category="Burgers"
+          onclick="setCategory('Burgers')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange"
+        >
+          <span>🍔</span>
+          <span>Burgers &amp; Chicken</span>
+        </button>
+        <button
+          type="button"
+          data-category="South Indian"
+          onclick="setCategory('South Indian')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange"
+        >
+          <span>🥞</span>
+          <span>South Indian</span>
+        </button>
+        <button
+          type="button"
+          data-category="North Indian"
+          onclick="setCategory('North Indian')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange"
+        >
+          <span>🥘</span>
+          <span>North Indian</span>
+        </button>
+        <button
+          type="button"
+          data-category="Desserts"
+          onclick="setCategory('Desserts')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange"
+        >
+          <span>🍨</span>
+          <span>Desserts &amp; Ice Cream</span>
+        </button>
+        <button
+          type="button"
+          data-category="Beverages"
+          onclick="setCategory('Beverages')"
+          class="category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange"
+        >
+          <span>☕</span>
+          <span>Beverages &amp; Chai</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <h3 class="text-lg sm:text-xl font-extrabold text-swiggy-charcoal">
+          Top restaurant chains in Hyderabad
+        </h3>
+        <p id="resultsCountText" class="text-xs sm:text-sm text-swiggy-muted font-medium">
+          Showing 13 restaurants
+        </p>
+      </div>
+
+      <!-- Filter Chips -->
+      <div id="filterChips" class="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          data-filter="ALL"
+          onclick="setFilter('ALL')"
+          class="filter-chip px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer bg-swiggy-charcoal text-white border-swiggy-charcoal shadow-2xs"
+        >
+          All Restaurants
+        </button>
+        <button
+          type="button"
+          data-filter="RATING_4_5"
+          onclick="setFilter('RATING_4_5')"
+          class="filter-chip px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-300 hover:border-swiggy-orange hover:text-swiggy-orange"
+        >
+          ★ Ratings 4.5+
+        </button>
+        <button
+          type="button"
+          data-filter="FAST_DELIVERY"
+          onclick="setFilter('FAST_DELIVERY')"
+          class="filter-chip px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-300 hover:border-swiggy-orange hover:text-swiggy-orange"
+        >
+          ⚡ Fast Delivery (≤ 30 mins)
+        </button>
+        <button
+          type="button"
+          data-filter="NON_VEG"
+          onclick="setFilter('NON_VEG')"
+          class="filter-chip px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-300 hover:border-swiggy-orange hover:text-swiggy-orange"
+        >
+          🔴 Non-Veg Specials
+        </button>
+      </div>
+    </section>
+
+    <!-- Connection / Status Alert Box (used if Spring Boot mode fails or succeeds) -->
+    <div id="apiAlertBox" class="hidden mb-6 rounded-2xl p-4 border text-sm"></div>
+
+    <!-- Restaurants Grid -->
+    <section id="restaurantGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></section>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="hidden text-center py-16 bg-white rounded-2xl border border-gray-200/80 mt-4">
+      <div class="text-4xl mb-2">🍽️</div>
+      <h3 class="text-lg font-bold text-swiggy-charcoal">No matching restaurants found</h3>
+      <p class="text-sm text-swiggy-muted mt-1">Try clearing your search or switching filter chips.</p>
+      <button
+        type="button"
+        onclick="resetAllFilters()"
+        class="mt-4 px-4 py-2 rounded-xl bg-swiggy-orange text-white text-sm font-semibold hover:bg-swiggy-dark transition cursor-pointer"
+      >
+        Reset Filters
+      </button>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-gray-200 mt-12 py-6 px-4 sm:px-6 text-xs sm:text-sm text-swiggy-muted">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+      <div class="font-semibold text-swiggy-charcoal">
+        SWIGGY CLONE <span class="font-normal text-swiggy-muted">— Full-Stack Food Delivery System</span>
+      </div>
+      <div>
+        Preview Mode runs in-memory + <code class="text-xs bg-gray-100 px-1.5 py-0.5 rounded">localStorage</code> • Optional Spring Boot API: <code class="text-xs bg-gray-100 px-1.5 py-0.5 rounded">http://localhost:8080/api</code>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Restaurant Menu Modal -->
+  <div
+    id="menuModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="menuModalTitle"
+    class="hidden fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+    onclick="handleBackdropClick(event, closeMenuModal)"
+  >
+    <div class="bg-white w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-gray-200 flex items-start justify-between gap-4 bg-white">
+        <div>
+          <div class="flex items-center gap-2 text-xs font-semibold text-swiggy-muted mb-1">
+            <span id="menuModalRating" class="px-2 py-0.5 rounded-md bg-swiggy-green text-white font-bold">★ 4.5</span>
+            <span id="menuModalTime">25-30 mins</span>
+            <span>•</span>
+            <span id="menuModalCuisine">Biryani</span>
+          </div>
+          <h3 id="menuModalTitle" class="text-xl sm:text-2xl font-extrabold text-swiggy-charcoal">Restaurant Name</h3>
+        </div>
+        <button
+          type="button"
+          onclick="closeMenuModal()"
+          aria-label="Close menu modal"
+          class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-lg transition cursor-pointer shrink-0"
+        >
+          &times;
+        </button>
+      </div>
+
+      <!-- Menu Veg/Non-Veg Sub-filter -->
+      <div class="px-6 py-2.5 bg-gray-50 border-b border-gray-200/80 flex items-center justify-between gap-2 text-xs">
+        <span class="font-semibold text-gray-600">Recommended Menu</span>
+        <div class="flex items-center gap-1.5">
+          <button
+            type="button"
+            onclick="setMenuDietFilter('ALL')"
+            id="menuDietALL"
+            class="px-2.5 py-1 rounded-lg font-semibold bg-swiggy-charcoal text-white cursor-pointer"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            onclick="setMenuDietFilter('VEG')"
+            id="menuDietVEG"
+            class="px-2.5 py-1 rounded-lg font-semibold bg-white border border-gray-300 text-gray-700 hover:border-emerald-500 cursor-pointer"
+          >
+            🟢 Veg
+          </button>
+          <button
+            type="button"
+            onclick="setMenuDietFilter('NON_VEG')"
+            id="menuDietNON_VEG"
+            class="px-2.5 py-1 rounded-lg font-semibold bg-white border border-gray-300 text-gray-700 hover:border-rose-500 cursor-pointer"
+          >
+            🔴 Non-Veg
+          </button>
+        </div>
+      </div>
+
+      <!-- Menu Items Body -->
+      <div id="menuItemsContainer" class="p-6 overflow-y-auto divide-y divide-gray-100 flex-1"></div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-3.5 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
+        <span class="text-xs text-swiggy-muted">
+          Items in cart: <strong id="menuModalCartCount" class="text-swiggy-charcoal">0</strong>
+        </span>
+        <button
+          type="button"
+          onclick="closeMenuModal(); openCartDrawer();"
+          class="px-4 py-2 rounded-xl bg-swiggy-orange hover:bg-swiggy-dark text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+        >
+          View Cart &amp; Checkout →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Out Cart Drawer -->
+  <div
+    id="cartBackdrop"
+    onclick="closeCartDrawer()"
+    class="drawer-backdrop hidden fixed inset-0 z-40 bg-black/45 opacity-0"
+  ></div>
+  <aside
+    id="cartDrawer"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Shopping Cart Drawer"
+    class="cart-panel fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white shadow-2xl translate-x-full flex flex-col"
+  >
+    <!-- Cart Header -->
+    <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+      <div>
+        <h3 class="text-lg font-extrabold text-swiggy-charcoal">Your Cart</h3>
+        <p id="cartSubtitle" class="text-xs text-swiggy-muted">0 items selected</p>
+      </div>
+      <button
+        type="button"
+        onclick="closeCartDrawer()"
+        aria-label="Close cart"
+        class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-lg cursor-pointer"
+      >
+        &times;
+      </button>
+    </div>
+
+    <!-- Cart Items Scroll Area -->
+    <div id="cartItemsList" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
+
+    <!-- Checkout Form & Live Subtotal -->
+    <div class="p-4 sm:p-5 border-t border-gray-200 bg-gray-50/90 space-y-3 max-h-[58vh] overflow-y-auto">
+      <!-- Coupon Code Box -->
+      <div class="bg-white border border-dashed border-orange-300 rounded-xl p-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <input
+            id="couponInput"
+            type="text"
+            placeholder="Apply coupon (SWIGGY50 / WELCOME100)"
+            class="flex-1 text-xs font-semibold uppercase tracking-wide px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-lg focus:border-swiggy-orange outline-none"
+          />
+          <button
+            type="button"
+            onclick="applyCouponCode()"
+            class="px-3 py-1.5 rounded-lg bg-swiggy-orange hover:bg-swiggy-dark text-white text-xs font-extrabold transition cursor-pointer"
+          >
+            APPLY
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 mt-2 text-[11px] text-swiggy-muted">
+          <span>Try:</span>
+          <button type="button" onclick="quickFillCoupon('SWIGGY50')" class="px-2 py-0.5 rounded bg-orange-50 text-swiggy-dark font-bold border border-orange-200 hover:bg-orange-100 cursor-pointer">
+            SWIGGY50 (₹50 OFF on ₹249+)
+          </button>
+          <button type="button" onclick="quickFillCoupon('WELCOME100')" class="px-2 py-0.5 rounded bg-orange-50 text-swiggy-dark font-bold border border-orange-200 hover:bg-orange-100 cursor-pointer">
+            WELCOME100 (₹100 OFF on ₹499+)
+          </button>
+        </div>
+        <div id="appliedCouponBanner" class="hidden mt-2 flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-800 px-2.5 py-1 rounded-lg text-xs font-semibold">
+          <span id="appliedCouponText"></span>
+          <button type="button" onclick="removeCouponCode()" class="text-rose-600 font-bold hover:underline cursor-pointer ml-2">Remove</button>
+        </div>
+      </div>
+
+      <!-- Bill Details -->
+      <div class="space-y-1 text-xs sm:text-sm">
+        <div class="flex justify-between text-swiggy-muted">
+          <span>Item Subtotal</span>
+          <span>₹<span id="cartSubtotal">0</span></span>
+        </div>
+        <div class="flex justify-between text-swiggy-muted">
+          <span>Delivery Partner Fee</span>
+          <span id="cartDeliveryFeeDisplay">₹35</span>
+        </div>
+        <div class="flex justify-between text-swiggy-muted">
+          <span>GST &amp; Restaurant Charges (5%)</span>
+          <span>₹<span id="cartGstDisplay">0</span></span>
+        </div>
+        <div id="cartDiscountRow" class="hidden flex justify-between text-emerald-700 font-semibold">
+          <span>Coupon Discount</span>
+          <span>−₹<span id="cartDiscountDisplay">0</span></span>
+        </div>
+        <div class="flex justify-between text-base font-extrabold text-swiggy-charcoal pt-1.5 border-t border-gray-200">
+          <span>To Pay</span>
+          <span>₹<span id="cartGrandTotal">0</span></span>
+        </div>
+      </div>
+
+      <form id="checkoutForm" onsubmit="handleCheckoutSubmit(event)" class="space-y-2 pt-1">
+        <div>
+          <label for="customerNameInput" class="block text-xs font-semibold text-gray-700 mb-1">Full Name</label>
+          <input
+            id="customerNameInput"
+            type="text"
+            required
+            placeholder="e.g., Karthik Reddy"
+            class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-xl focus:border-swiggy-orange outline-none"
+          />
+        </div>
+        <div>
+          <label for="deliveryAddressInput" class="block text-xs font-semibold text-gray-700 mb-1">Delivery Address</label>
+          <textarea
+            id="deliveryAddressInput"
+            rows="2"
+            required
+            placeholder="e.g., Flat 302, Jubilee Hills, Hyderabad"
+            class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-xl focus:border-swiggy-orange outline-none resize-none"
+          ></textarea>
+        </div>
+        <div id="checkoutErrorMsg" class="hidden text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></div>
+        <button
+          id="placeOrderBtn"
+          type="submit"
+          class="w-full py-3 rounded-xl bg-swiggy-green hover:bg-emerald-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition cursor-pointer"
+        >
+          Place Order
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- My Orders Modal -->
+  <div
+    id="ordersModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ordersModalTitle"
+    class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+    onclick="handleBackdropClick(event, closeOrdersModal)"
+  >
+    <div class="bg-white w-full max-w-2xl max-h-[85vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <h3 id="ordersModalTitle" class="text-xl font-extrabold text-swiggy-charcoal">My Orders</h3>
+          <p class="text-xs text-swiggy-muted">Recent and live placed food orders</p>
+        </div>
+        <button
+          type="button"
+          onclick="closeOrdersModal()"
+          aria-label="Close orders modal"
+          class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-lg cursor-pointer"
+        >
+          &times;
+        </button>
+      </div>
+      <div id="ordersListContainer" class="p-6 overflow-y-auto space-y-4 flex-1 bg-gray-50/50"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification (replaces alert()) -->
+  <div
+    id="toastContainer"
+    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 px-4 w-full max-w-md"
+  ></div>
+
+  <script>
+    /**
+     * Configuration & State
+     * Supports 'PREVIEW' mode out-of-the-box and optional 'BACKEND' mode (http://localhost:8080/api)
+     */
+    const BACKEND_API_BASE = 'http://localhost:8080/api';
+
+    const SAMPLE_RESTAURANTS = [
+      {
+        id: 1,
+        name: 'Paradise Biryani',
+        cuisine: 'Biryani, North Indian, Kebabs',
+        categories: ['Biryani', 'North Indian'],
+        rating: 4.4,
+        deliveryTime: '30-35 mins',
+        deliveryMinutesMax: 35,
+        costForTwo: '₹600 for two',
+        offerBadge: '₹100 OFF ABOVE ₹499',
+        imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 2,
+        name: 'Meghana Foods',
+        cuisine: 'Andhra, Biryani, South Indian',
+        categories: ['Biryani', 'South Indian'],
+        rating: 4.6,
+        deliveryTime: '25-30 mins',
+        deliveryMinutesMax: 30,
+        costForTwo: '₹550 for two',
+        offerBadge: '20% OFF UPTO ₹120',
+        imageUrl: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 3,
+        name: 'Truffles',
+        cuisine: 'Burgers, American, Desserts',
+        categories: ['Burgers', 'Desserts', 'Beverages'],
+        rating: 4.5,
+        deliveryTime: '35-40 mins',
+        deliveryMinutesMax: 40,
+        costForTwo: '₹650 for two',
+        offerBadge: 'FREE DELIVERY',
+        imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 4,
+        name: 'Bawarchi',
+        cuisine: 'Hyderabadi Biryani, Kebabs, North Indian',
+        categories: ['Biryani', 'North Indian'],
+        rating: 4.5,
+        deliveryTime: '25-30 mins',
+        deliveryMinutesMax: 30,
+        costForTwo: '₹500 for two',
+        offerBadge: 'ITEMS AT ₹149',
+        imageUrl: 'https://images.unsplash.com/photo-1633945274405-b6c8069047b0?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 5,
+        name: 'Shah Ghouse Hotel & Restaurant',
+        cuisine: 'Biryani, Haleem, Tandoori, Shawarma',
+        categories: ['Biryani', 'North Indian'],
+        rating: 4.4,
+        deliveryTime: '30-35 mins',
+        deliveryMinutesMax: 35,
+        costForTwo: '₹550 for two',
+        offerBadge: '₹50 OFF • SWIGGY50',
+        imageUrl: 'https://images.unsplash.com/photo-1599043513900-ed6fe01d3833?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 6,
+        name: 'Kritunga Restaurant',
+        cuisine: 'Rayalaseema, Andhra Meals, Biryani',
+        categories: ['Biryani', 'South Indian'],
+        rating: 4.3,
+        deliveryTime: '30-35 mins',
+        deliveryMinutesMax: 35,
+        costForTwo: '₹600 for two',
+        offerBadge: '15% OFF ON MEALS',
+        imageUrl: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 7,
+        name: "Domino's Pizza",
+        cuisine: 'Pizzas, Italian, Garlic Bread, Desserts',
+        categories: ['Pizza', 'Desserts', 'Beverages'],
+        rating: 4.3,
+        deliveryTime: '20-25 mins',
+        deliveryMinutesMax: 25,
+        costForTwo: '₹400 for two',
+        offerBadge: 'FLAT ₹100 OFF',
+        imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 8,
+        name: 'KFC',
+        cuisine: 'Burgers, Fried Chicken, Buckets, Fast Food',
+        categories: ['Burgers', 'Beverages'],
+        rating: 4.2,
+        deliveryTime: '25-30 mins',
+        deliveryMinutesMax: 30,
+        costForTwo: '₹450 for two',
+        offerBadge: '40% OFF ON BUCKETS',
+        imageUrl: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 9,
+        name: "McDonald's",
+        cuisine: 'Burgers, Fries, McCafe, Beverages',
+        categories: ['Burgers', 'Beverages', 'Desserts'],
+        rating: 4.4,
+        deliveryTime: '20-25 mins',
+        deliveryMinutesMax: 25,
+        costForTwo: '₹400 for two',
+        offerBadge: 'FREE FRIES ABOVE ₹299',
+        imageUrl: 'https://images.unsplash.com/photo-1571091718767-18b5b1457add?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 10,
+        name: 'Chutneys',
+        cuisine: 'South Indian, Dosa, Idli, Pure Veg Thali',
+        categories: ['South Indian', 'Beverages'],
+        rating: 4.7,
+        deliveryTime: '20-25 mins',
+        deliveryMinutesMax: 25,
+        costForTwo: '₹450 for two',
+        offerBadge: 'PURE VEG • TOP RATED',
+        imageUrl: 'https://images.unsplash.com/photo-1630383249896-424e482df921?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 11,
+        name: 'Cream Stone Ice Creams',
+        cuisine: 'Ice Cream, Sundaes, Waffles, Desserts',
+        categories: ['Desserts', 'Beverages'],
+        rating: 4.6,
+        deliveryTime: '20-25 mins',
+        deliveryMinutesMax: 25,
+        costForTwo: '₹350 for two',
+        offerBadge: 'BUY 1 GET 1 SCOOP',
+        imageUrl: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 12,
+        name: 'Chai Point',
+        cuisine: 'Chai, Filter Coffee, Poha, Samosa, Snacks',
+        categories: ['Beverages', 'North Indian'],
+        rating: 4.5,
+        deliveryTime: '15-20 mins',
+        deliveryMinutesMax: 20,
+        costForTwo: '₹250 for two',
+        offerBadge: 'CHAI COMBO AT ₹129',
+        imageUrl: 'https://images.unsplash.com/photo-1561336313-0bd5e0b27ec8?auto=format&fit=crop&w=800&q=80',
+      },
+      {
+        id: 13,
+        name: 'Behrouz Biryani',
+        cuisine: 'Royal Dum Biryani, Kebabs, Mughlai',
+        categories: ['Biryani', 'North Indian', 'Desserts'],
+        rating: 4.5,
+        deliveryTime: '30-35 mins',
+        deliveryMinutesMax: 35,
+        costForTwo: '₹700 for two',
+        offerBadge: 'ROYAL FEAST ₹100 OFF',
+        imageUrl: 'https://images.unsplash.com/photo-1642821373181-696a54913e93?auto=format&fit=crop&w=800&q=80',
+      },
+    ];
+
+    const SAMPLE_MENUS = {
+      1: [
+        { id: 101, restaurantId: 1, restaurantName: 'Paradise Biryani', itemName: 'Royal Chicken Dum Biryani', price: 299, veg: false, bestseller: true, description: 'World-famous Hyderabadi dum biryani layered with saffron basmati rice, tender marinated chicken, mirchi ka salan & raita.' },
+        { id: 102, restaurantId: 1, restaurantName: 'Paradise Biryani', itemName: 'Nizami Mutton Dum Biryani', price: 379, veg: false, bestseller: true, description: 'Slow-cooked succulent goat meat infused with royal Deccani spices and caramelized onions.' },
+        { id: 103, restaurantId: 1, restaurantName: 'Paradise Biryani', itemName: 'Paneer Tikka Dum Biryani', price: 269, veg: true, bestseller: false, description: 'Char-grilled cottage cheese cubes layered with fragrant long-grain basmati rice and mint chutney.' },
+        { id: 104, restaurantId: 1, restaurantName: 'Paradise Biryani', itemName: 'Subz Veg Dum Biryani', price: 239, veg: true, bestseller: false, description: 'Garden-fresh vegetables slow-cooked on dum with aromatic whole spices.' },
+        { id: 105, restaurantId: 1, restaurantName: 'Paradise Biryani', itemName: 'Murgh Malai Kebab (6 Pcs)', price: 289, veg: false, bestseller: true, description: 'Creamy, melt-in-mouth boneless chicken skewers roasted in a clay tandoor.' },
+        { id: 106, restaurantId: 1, restaurantName: 'Paradise Biryani', itemName: 'Double Ka Meetha', price: 129, veg: true, bestseller: false, description: 'Classic Hyderabadi bread pudding soaked in saffron cardamom milk and topped with roasted cashews.' },
+      ],
+      2: [
+        { id: 201, restaurantId: 2, restaurantName: 'Meghana Foods', itemName: 'Meghana Special Chicken Biryani', price: 325, veg: false, bestseller: true, description: 'Signature boneless spiced chicken roast served atop aromatic Andhra-style masala biryani rice.' },
+        { id: 202, restaurantId: 2, restaurantName: 'Meghana Foods', itemName: 'Chicken 65 Biryani', price: 315, veg: false, bestseller: true, description: 'Crispy curry-leaf tossed Chicken 65 pieces paired with spicy dum rice and raita.' },
+        { id: 203, restaurantId: 2, restaurantName: 'Meghana Foods', itemName: 'Paneer Special Biryani', price: 275, veg: true, bestseller: true, description: 'Velvety spiced paneer cubes cooked in Meghana signature masala over fragrant rice.' },
+        { id: 204, restaurantId: 2, restaurantName: 'Meghana Foods', itemName: 'Guntur Karam Idli (3 Pcs)', price: 125, veg: true, bestseller: false, description: 'Steamed fluffy idlis generously coated with fiery Guntur chilli podi and pure cow ghee.' },
+        { id: 205, restaurantId: 2, restaurantName: 'Meghana Foods', itemName: 'Andhra Chilli Chicken Dry', price: 285, veg: false, bestseller: false, description: 'Fiery green-chilli wok-tossed chicken appetizer with crushed pepper and curry leaves.' },
+        { id: 206, restaurantId: 2, restaurantName: 'Meghana Foods', itemName: 'Ghee Cashew Veg Pulao', price: 245, veg: true, bestseller: false, description: 'Rich ghee-roasted cashew and vegetable pulao served with Andhra korma.' },
+      ],
+      3: [
+        { id: 301, restaurantId: 3, restaurantName: 'Truffles', itemName: 'All American Cheese Burger', price: 245, veg: false, bestseller: true, description: 'Juicy grilled patty loaded with melted cheddar cheese, crisp lettuce, pickles, and signature house sauce.' },
+        { id: 302, restaurantId: 3, restaurantName: 'Truffles', itemName: 'Peri Peri Grilled Chicken Burger', price: 265, veg: false, bestseller: true, description: 'Flame-grilled peri peri chicken breast with garlic aioli, jalapeños, and toasted brioche bun.' },
+        { id: 303, restaurantId: 3, restaurantName: 'Truffles', itemName: 'Crispy Herb Veggie Burger', price: 205, veg: true, bestseller: false, description: 'Golden panko-crusted vegetable & cheese patty topped with tangy chipotle mayo and fries.' },
+        { id: 304, restaurantId: 3, restaurantName: 'Truffles', itemName: 'Loaded Cheese & Jalapeño Fries', price: 165, veg: true, bestseller: true, description: 'Crispy skin-on fries drenched in warm cheddar cheese sauce and pickled jalapeños.' },
+        { id: 305, restaurantId: 3, restaurantName: 'Truffles', itemName: 'Ferrero Rocher Thickshake', price: 195, veg: true, bestseller: true, description: 'Decadent chocolate hazelnut shake blended with Ferrero Rocher and roasted nuts.' },
+        { id: 306, restaurantId: 3, restaurantName: 'Truffles', itemName: 'Warm Chocolate Truffle Cake', price: 155, veg: true, bestseller: false, description: 'Gooey dark chocolate ganache pastry served warm.' },
+      ],
+      4: [
+        { id: 401, restaurantId: 4, restaurantName: 'Bawarchi', itemName: 'Bawarchi Special Chicken Dum Biryani', price: 289, veg: false, bestseller: true, description: 'RTC X Roads iconic Hyderabadi dum biryani cooked with secret hand-ground spices.' },
+        { id: 402, restaurantId: 4, restaurantName: 'Bawarchi', itemName: 'Mutton Fry Piece Biryani', price: 369, veg: false, bestseller: true, description: 'Pepper-roasted mutton chunks served over aromatic saffron-infused dum rice.' },
+        { id: 403, restaurantId: 4, restaurantName: 'Bawarchi', itemName: 'Paneer Butter Masala', price: 249, veg: true, bestseller: true, description: 'Cottage cheese cubes simmered in a rich, velvety tomato-cashew butter gravy.' },
+        { id: 404, restaurantId: 4, restaurantName: 'Bawarchi', itemName: 'Tandoori Chicken (Half)', price: 279, veg: false, bestseller: false, description: 'Yogurt and Kashmiri chilli marinated chicken char-grilled in a traditional clay oven.' },
+        { id: 405, restaurantId: 4, restaurantName: 'Bawarchi', itemName: 'Butter Naan (2 Pcs)', price: 85, veg: true, bestseller: false, description: 'Soft leavened tandoori flatbread brushed generously with melted butter.' },
+        { id: 406, restaurantId: 4, restaurantName: 'Bawarchi', itemName: 'Qubani Ka Meetha', price: 119, veg: true, bestseller: false, description: 'Slow-stewed Hunza apricot dessert topped with fresh malai cream.' },
+      ],
+      5: [
+        { id: 501, restaurantId: 5, restaurantName: 'Shah Ghouse Hotel & Restaurant', itemName: 'Shah Ghouse Special Chicken Biryani', price: 295, veg: false, bestseller: true, description: 'Authentic Old City style dum biryani topped with boiled egg, roasted cashews, and masala.' },
+        { id: 502, restaurantId: 5, restaurantName: 'Shah Ghouse Hotel & Restaurant', itemName: 'Special Mutton Haleem', price: 260, veg: false, bestseller: true, description: 'Slow-pounded wheat, lentils, and tender mutton cooked for 12 hours with pure ghee and fried onions.' },
+        { id: 503, restaurantId: 5, restaurantName: 'Shah Ghouse Hotel & Restaurant', itemName: 'Grilled Chicken Shawarma Roll', price: 159, veg: false, bestseller: true, description: 'Juicy rotisserie chicken shaved thin and wrapped in warm rumali roti with garlic toum.' },
+        { id: 504, restaurantId: 5, restaurantName: 'Shah Ghouse Hotel & Restaurant', itemName: 'Paneer Tikka Masala', price: 245, veg: true, bestseller: false, description: 'Smoky tandoori paneer simmered in spiced onion-tomato gravy.' },
+        { id: 505, restaurantId: 5, restaurantName: 'Shah Ghouse Hotel & Restaurant', itemName: 'Dal Tadka & Jeera Rice Combo', price: 199, veg: true, bestseller: false, description: 'Yellow lentils tempered with cumin, garlic, and ghee paired with aromatic jeera rice.' },
+        { id: 506, restaurantId: 5, restaurantName: 'Shah Ghouse Hotel & Restaurant', itemName: 'Irani Chai & Osmania Biscuits (4 Pcs)', price: 89, veg: true, bestseller: false, description: 'Creamy slow-brewed Irani dum chai served with sweet-and-salty Osmania biscuits.' },
+      ],
+      6: [
+        { id: 601, restaurantId: 6, restaurantName: 'Kritunga Restaurant', itemName: 'Ragi Sangati with Natukodi Pulusu', price: 349, veg: false, bestseller: true, description: 'Traditional Rayalaseema finger-millet balls served with spicy country-chicken curry.' },
+        { id: 602, restaurantId: 6, restaurantName: 'Kritunga Restaurant', itemName: 'Rayalaseema Spicy Chicken Biryani', price: 310, veg: false, bestseller: true, description: 'Fiery coastal-style chicken biryani infused with roasted red chillies and curry leaves.' },
+        { id: 603, restaurantId: 6, restaurantName: 'Kritunga Restaurant', itemName: 'Andhra Full Veg Meals (Thali)', price: 229, veg: true, bestseller: true, description: 'Steamed rice, pappu, sambar, rasam, gutti vankaya curry, curd, papad, and gongura pachadi.' },
+        { id: 604, restaurantId: 6, restaurantName: 'Kritunga Restaurant', itemName: 'Gutti Vankaya Biryani', price: 259, veg: true, bestseller: false, description: 'Stuffed baby brinjals cooked in peanut-sesame masala layered with aromatic biryani rice.' },
+        { id: 605, restaurantId: 6, restaurantName: 'Kritunga Restaurant', itemName: 'Konaseema Kodi Vepudu', price: 289, veg: false, bestseller: false, description: 'Dry-roasted spicy chicken fry tossed with freshly grated coconut and curry leaves.' },
+        { id: 606, restaurantId: 6, restaurantName: 'Kritunga Restaurant', itemName: 'Bobbatlu (2 Pcs) with Ghee', price: 115, veg: true, bestseller: false, description: 'Warm sweet chana dal and jaggery stuffed flatbread drizzled with cow ghee.' },
+      ],
+      7: [
+        { id: 701, restaurantId: 7, restaurantName: "Domino's Pizza", itemName: 'Farmhouse Cheese Burst Pizza (Medium)', price: 459, veg: true, bestseller: true, description: 'Delightful combination of onion, capsicum, tomato & grilled mushroom with liquid cheese crust.' },
+        { id: 702, restaurantId: 7, restaurantName: "Domino's Pizza", itemName: 'Peppy Paneer Pizza (Medium)', price: 429, veg: true, bestseller: true, description: 'Flavorful trio of juicy paneer, crisp capsicum, and spicy red paprika.' },
+        { id: 703, restaurantId: 7, restaurantName: "Domino's Pizza", itemName: 'Chicken Dominator Pizza (Medium)', price: 549, veg: false, bestseller: true, description: 'Loaded with double pepper barbecue chicken, peri-peri chicken, chicken tikka & grilled rashers.' },
+        { id: 704, restaurantId: 7, restaurantName: "Domino's Pizza", itemName: 'Classic Margherita Pizza (Regular)', price: 199, veg: true, bestseller: false, description: 'Classic hand-tossed crust topped with 100% real mozzarella cheese and tangy herb sauce.' },
+        { id: 705, restaurantId: 7, restaurantName: "Domino's Pizza", itemName: 'Stuffed Garlic Breadsticks', price: 169, veg: true, bestseller: true, description: 'Freshly baked garlic bread stuffed with mozzarella cheese, sweet corn, and jalapeños.' },
+        { id: 706, restaurantId: 7, restaurantName: "Domino's Pizza", itemName: 'Choco Lava Cake', price: 109, veg: true, bestseller: false, description: 'Warm chocolate cake with a molten dark chocolate fudge center.' },
+      ],
+      8: [
+        { id: 801, restaurantId: 8, restaurantName: 'KFC', itemName: 'Hot & Crispy Chicken Bucket (6 Pcs)', price: 599, veg: false, bestseller: true, description: '6 pieces of signature crunchy, juicy Hot & Crispy fried chicken served with dips.' },
+        { id: 802, restaurantId: 8, restaurantName: 'KFC', itemName: 'Classic Zinger Burger', price: 209, veg: false, bestseller: true, description: 'Crunchy spicy chicken fillet layered with fresh lettuce and creamy mayo in a sesame bun.' },
+        { id: 803, restaurantId: 8, restaurantName: 'KFC', itemName: 'Chicken Popcorn (Large)', price: 229, veg: false, bestseller: true, description: 'Bite-sized crispy golden chicken popcorns seasoned with signature KFC spices.' },
+        { id: 804, restaurantId: 8, restaurantName: 'KFC', itemName: 'Veg Zinger Burger', price: 189, veg: true, bestseller: false, description: 'Crispy vegetable patty topped with tangy tandoori sauce and crunchy iceberg lettuce.' },
+        { id: 805, restaurantId: 8, restaurantName: 'KFC', itemName: 'Peri Peri 5 Leg Piece Meal', price: 479, veg: false, bestseller: false, description: '5 fiery peri-peri seasoned chicken drumsticks with medium fries and Pepsi.' },
+        { id: 806, restaurantId: 8, restaurantName: 'KFC', itemName: 'Pepsi Black Can (330ml)', price: 60, veg: true, bestseller: false, description: 'Chilled zero-sugar refreshing cola beverage.' },
+      ],
+      9: [
+        { id: 901, restaurantId: 9, restaurantName: "McDonald's", itemName: 'McSpicy Chicken Burger Meal', price: 319, veg: false, bestseller: true, description: 'Fiery crispy chicken patty burger served with golden medium fries and chilled Coke.' },
+        { id: 902, restaurantId: 9, restaurantName: "McDonald's", itemName: 'McAloo Tikki Burger', price: 79, veg: true, bestseller: true, description: 'All-time favorite spiced potato & peas patty with sweet tomato mayo and onions.' },
+        { id: 903, restaurantId: 9, restaurantName: "McDonald's", itemName: 'McVeggie Cheese Burger', price: 169, veg: true, bestseller: false, description: 'Wholesome veggie patty topped with cheddar cheese slice, lettuce, and creamy mayo.' },
+        { id: 904, restaurantId: 9, restaurantName: "McDonald's", itemName: 'Chicken Maharaja Mac', price: 249, veg: false, bestseller: true, description: 'Double-decker grilled chicken patties with habanero sauce, jalapeños, and cheddar.' },
+        { id: 905, restaurantId: 9, restaurantName: "McDonald's", itemName: 'Peri Peri French Fries (Medium)', price: 129, veg: true, bestseller: true, description: 'World-famous crispy golden fries served with tangy African peri-peri spice mix.' },
+        { id: 906, restaurantId: 9, restaurantName: "McDonald's", itemName: 'McFlurry Oreo (Medium)', price: 135, veg: true, bestseller: false, description: 'Creamy vanilla soft-serve swirled with crunchy crushed Oreo cookie bits.' },
+      ],
+      10: [
+        { id: 1001, restaurantId: 10, restaurantName: 'Chutneys', itemName: 'Guntur Karam Ghee Masala Dosa', price: 175, veg: true, bestseller: true, description: 'Crisp golden dosa roasted in pure ghee with spicy Guntur podi, potato masala & 6 signature chutneys.' },
+        { id: 1002, restaurantId: 10, restaurantName: 'Chutneys', itemName: 'MLA Pesarattu Upma', price: 185, veg: true, bestseller: true, description: 'Nutritious green moong dal dosa stuffed with ginger-spiced semolina upma and coconut chutney.' },
+        { id: 1003, restaurantId: 10, restaurantName: 'Chutneys', itemName: 'Babai Hotel Style Ghee Idli (3 Pcs)', price: 135, veg: true, bestseller: true, description: 'Pillow-soft steamed idlis topped with white butter, karam podi, and sambar.' },
+        { id: 1004, restaurantId: 10, restaurantName: 'Chutneys', itemName: 'Medu Vada Sambar Dip (2 Pcs)', price: 125, veg: true, bestseller: false, description: 'Crispy urad dal lentil doughnuts dunked in piping hot drumstick sambar.' },
+        { id: 1005, restaurantId: 10, restaurantName: 'Chutneys', itemName: 'Rava Onion Masala Dosa', price: 179, veg: true, bestseller: false, description: 'Lacy semolina crepe studded with roasted cashews, onions, green chillies, and cumin.' },
+        { id: 1006, restaurantId: 10, restaurantName: 'Chutneys', itemName: 'Kumbakonam Filter Kaapi', price: 79, veg: true, bestseller: true, description: 'Authentic South Indian brass-davara frothy filter coffee.' },
+      ],
+      11: [
+        { id: 1101, restaurantId: 11, restaurantName: 'Cream Stone Ice Creams', itemName: 'Death By Chocolate (DBC)', price: 229, veg: true, bestseller: true, description: 'Rich chocolate ice cream smashed on a cold stone with warm brownie, choco fudge, and roasted nuts.' },
+        { id: 1102, restaurantId: 11, restaurantName: 'Cream Stone Ice Creams', itemName: 'Willy Wonka Belgian Chocolate', price: 215, veg: true, bestseller: true, description: 'Dark Belgian chocolate ice cream loaded with choco chips, Oreo crumble, and fudge sauce.' },
+        { id: 1103, restaurantId: 11, restaurantName: 'Cream Stone Ice Creams', itemName: 'Fruit Exotica Sundae', price: 199, veg: true, bestseller: false, description: 'Vanilla and strawberry ice cream folded with fresh seasonal fruits, mango pulp, and honey.' },
+        { id: 1104, restaurantId: 11, restaurantName: 'Cream Stone Ice Creams', itemName: 'Nutella Brownie Waffle', price: 239, veg: true, bestseller: true, description: 'Crispy Belgian waffle topped with warm Nutella, vanilla scoop, and brownie chunks.' },
+        { id: 1105, restaurantId: 11, restaurantName: 'Cream Stone Ice Creams', itemName: 'Sitaphal (Custard Apple) Natural Scoop', price: 149, veg: true, bestseller: false, description: 'Creamy seasonal custard apple ice cream crafted with real fruit pulp.' },
+        { id: 1106, restaurantId: 11, restaurantName: 'Cream Stone Ice Creams', itemName: 'Belgian Dark Chocolate Thickshake', price: 189, veg: true, bestseller: false, description: 'Velvety thick chocolate milkshake topped with whipped cream and chocolate curls.' },
+      ],
+      12: [
+        { id: 1201, restaurantId: 12, restaurantName: 'Chai Point', itemName: 'Ginger Chai Flask (Serves 2)', price: 149, veg: true, bestseller: true, description: 'Freshly brewed Assam tea infused with crushed farm-fresh ginger in a heat-retaining flask.' },
+        { id: 1202, restaurantId: 12, restaurantName: 'Chai Point', itemName: 'Elaichi (Cardamom) Masala Chai Flask', price: 159, veg: true, bestseller: true, description: 'Aromatic green cardamom and whole-spice tea brewed to perfection.' },
+        { id: 1203, restaurantId: 12, restaurantName: 'Chai Point', itemName: 'Punjabi Samosa (2 Pcs) with Chutney', price: 79, veg: true, bestseller: true, description: 'Crispy golden pastry stuffed with spiced potatoes, green peas, and roasted coriander seeds.' },
+        { id: 1204, restaurantId: 12, restaurantName: 'Chai Point', itemName: 'Indori Poha Bowl', price: 109, veg: true, bestseller: false, description: 'Light flattened rice tempered with mustard seeds, curry leaves, peanuts, and sev.' },
+        { id: 1205, restaurantId: 12, restaurantName: 'Chai Point', itemName: 'Bun Maska & Chai Combo', price: 139, veg: true, bestseller: true, description: 'Soft pillowy bun slathered with creamy white butter paired with hot ginger chai.' },
+        { id: 1206, restaurantId: 12, restaurantName: 'Chai Point', itemName: 'Paneer Tikka Grilled Sandwich', price: 165, veg: true, bestseller: false, description: 'Multigrain bread grilled with smoky tandoori paneer, mint mayo, and mozzarella.' },
+      ],
+      13: [
+        { id: 1301, restaurantId: 13, restaurantName: 'Behrouz Biryani', itemName: 'Lazeez Bhuna Murgh Biryani (Boneless)', price: 369, veg: false, bestseller: true, description: 'Succulent boneless chicken pieces marinated in royal spices and dum-cooked with long-grain basmati.' },
+        { id: 1302, restaurantId: 13, restaurantName: 'Behrouz Biryani', itemName: 'Subz-E-Biryani (Royal Veg Dum)', price: 319, veg: true, bestseller: true, description: 'Garden vegetables, paneer, and aromatic saffron rice sealed in an earthen pot with mint raita.' },
+        { id: 1303, restaurantId: 13, restaurantName: 'Behrouz Biryani', itemName: 'Dum Gosht Mutton Biryani', price: 449, veg: false, bestseller: true, description: 'Tender fall-off-the-bone mutton slow-cooked with rose water, kewra, and royal spices.' },
+        { id: 1304, restaurantId: 13, restaurantName: 'Behrouz Biryani', itemName: 'Falafel-E-Khaas Kebab (6 Pcs)', price: 219, veg: true, bestseller: false, description: 'Crispy chickpea and herb kebabs served with creamy hummus and mint dip.' },
+        { id: 1305, restaurantId: 13, restaurantName: 'Behrouz Biryani', itemName: 'Murgh Kefta Kebab', price: 279, veg: false, bestseller: false, description: 'Spiced minced chicken kebabs char-grilled with royal Mughlai aromatics.' },
+        { id: 1306, restaurantId: 13, restaurantName: 'Behrouz Biryani', itemName: 'Shahi Gulab Jamun (2 Pcs)', price: 99, veg: true, bestseller: true, description: 'Soft khoya dumplings soaked in warm saffron and rose-scented sugar syrup.' },
+      ],
+    };
+
+    const VALID_COUPONS = {
+      SWIGGY50: {
+        code: 'SWIGGY50',
+        discount: 50,
+        minOrder: 249,
+        label: 'SWIGGY50 applied — ₹50 instant savings!',
+      },
+      WELCOME100: {
+        code: 'WELCOME100',
+        discount: 100,
+        minOrder: 499,
+        label: 'WELCOME100 applied — ₹100 flat discount!',
+      },
+    };
+
+    const INITIAL_SAMPLE_ORDERS = [
+      {
+        id: 'ORD-1042',
+        customerName: 'Aarav Sharma',
+        address: 'Hitech City, Madhapur, Hyderabad',
+        itemsSummary: 'Meghana Special Chicken Biryani (x1), Guntur Karam Idli (x1)',
+        totalAmount: 472,
+        status: 'Delivered',
+        orderTime: 'Yesterday, 8:15 PM',
+      },
+    ];
+
+    let dataSourceMode = 'PREVIEW'; // 'PREVIEW' | 'BACKEND'
+    let restaurants = [...SAMPLE_RESTAURANTS];
+    let restaurantMenusCache = { ...SAMPLE_MENUS };
+    let activeFilter = 'ALL';
+    let activeCategory = 'ALL';
+    let activeMenuRestaurant = null;
+    let activeMenuDietFilter = 'ALL';
+    let appliedCoupon = null;
+
+    let cart = loadFromStorage('swiggy_preview_cart', []);
+    let orders = loadFromStorage('swiggy_preview_orders', INITIAL_SAMPLE_ORDERS);
+
+    function loadFromStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function saveToStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        // Ignore storage quota errors in restricted frames
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const palette =
+        type === 'error'
+          ? 'bg-rose-600 text-white'
+          : type === 'info'
+          ? 'bg-swiggy-charcoal text-white'
+          : 'bg-emerald-600 text-white';
+
+      toast.className = `${palette} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold transition-all duration-300`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    /**
+     * Mode Toggle: Preview Mode vs Spring Boot Backend (http://localhost:8080/api)
+     */
+    async function toggleDataSourceMode() {
+      if (dataSourceMode === 'PREVIEW') {
+        await switchToBackendMode();
+      } else {
+        switchToPreviewMode();
+      }
+    }
+
+    function switchToPreviewMode() {
+      dataSourceMode = 'PREVIEW';
+      restaurants = [...SAMPLE_RESTAURANTS];
+      restaurantMenusCache = { ...SAMPLE_MENUS };
+      updateModeUI(
+        true,
+        'Running in <strong>Interactive Preview Mode</strong> (sample menu &amp; local orders active out of the box).',
+        'Switch to Spring Boot API',
+        'Preview Mode Active • Instant Mock API'
+      );
+      hideApiAlert();
+      applyFilters();
+      showToast('Switched back to Interactive Preview Mode', 'info');
+    }
+
+    async function switchToBackendMode() {
+      showToast('Connecting to http://localhost:8080/api/restaurants...', 'info');
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(`${BACKEND_API_BASE}/restaurants`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const backendRestaurants = await res.json();
+        if (!Array.isArray(backendRestaurants) || backendRestaurants.length === 0) {
+          throw new Error('Backend returned empty restaurant list');
+        }
+
+        dataSourceMode = 'BACKEND';
+        restaurants = backendRestaurants.map((r, idx) => ({
+          id: r.id,
+          name: r.name,
+          cuisine: r.cuisine || 'Multi-Cuisine',
+          categories: inferCategoriesFromCuisine(r.cuisine),
+          rating: Number(r.rating) || 4.3,
+          deliveryTime: r.deliveryTime || '30-35 mins',
+          deliveryMinutesMax: parseMaxDeliveryMinutes(r.deliveryTime),
+          costForTwo: r.costForTwo || '₹500 for two',
+          offerBadge: 'LIVE API MENU',
+          imageUrl: r.imageUrl || SAMPLE_RESTAURANTS[idx % SAMPLE_RESTAURANTS.length].imageUrl,
+        }));
+
+        updateModeUI(
+          false,
+          'Connected to <strong>Spring Boot Backend</strong> at <code class="px-1 py-0.5 bg-emerald-100 rounded text-xs">http://localhost:8080/api</code>.',
+          'Back to Preview Mode',
+          'Live Backend • localhost:8080'
+        );
+        showApiAlert(
+          'success',
+          'Connected to Spring Boot Backend!',
+          'Restaurants, menus, and orders are now syncing with http://localhost:8080/api.'
+        );
+        applyFilters();
+        await refreshOrdersFromBackendSilently();
+      } catch (err) {
+        // Stay in Preview Mode so the app never breaks in browser preview
+        dataSourceMode = 'PREVIEW';
+        restaurants = [...SAMPLE_RESTAURANTS];
+        showApiAlert(
+          'warning',
+          'Spring Boot backend not reachable at http://localhost:8080/api',
+          'Staying in Interactive Preview Mode so everything continues working smoothly. Start your Spring Boot server on port 8080 and click "Switch to Spring Boot API" whenever ready.'
+        );
+        applyFilters();
+      }
+    }
+
+    function parseMaxDeliveryMinutes(deliveryTimeStr) {
+      if (!deliveryTimeStr) return 35;
+      const matches = String(deliveryTimeStr).match(/\d+/g);
+      if (!matches || matches.length === 0) return 35;
+      return Math.max(...matches.map(Number));
+    }
+
+    function inferCategoriesFromCuisine(cuisineStr) {
+      const c = String(cuisineStr || '').toLowerCase();
+      const matched = [];
+      if (c.includes('biryani')) matched.push('Biryani');
+      if (c.includes('pizza')) matched.push('Pizza');
+      if (c.includes('burger') || c.includes('chicken')) matched.push('Burgers');
+      if (c.includes('south') || c.includes('dosa') || c.includes('andhra')) matched.push('South Indian');
+      if (c.includes('north') || c.includes('kebab') || c.includes('mughlai')) matched.push('North Indian');
+      if (c.includes('dessert') || c.includes('ice cream')) matched.push('Desserts');
+      if (c.includes('chai') || c.includes('coffee') || c.includes('beverage')) matched.push('Beverages');
+      return matched.length > 0 ? matched : ['Biryani', 'North Indian'];
+    }
+
+    function updateModeUI(isPreview, bannerHtml, buttonLabel, pillText) {
+      const banner = document.getElementById('modeBanner');
+      const dot = document.getElementById('modeDot');
+      const modeText = document.getElementById('modeText');
+      const btn = document.getElementById('toggleModeBtn');
+      const pillDot = document.getElementById('statusPillDot');
+      const pillTextEl = document.getElementById('statusPillText');
+
+      if (isPreview) {
+        banner.className = 'bg-amber-50 border-b border-amber-200 text-amber-950 px-4 py-2 text-xs sm:text-sm';
+        dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+        pillDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      } else {
+        banner.className = 'bg-emerald-50 border-b border-emerald-200 text-emerald-950 px-4 py-2 text-xs sm:text-sm';
+        dot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-emerald-600';
+        pillDot.className = 'w-2 h-2 rounded-full bg-emerald-600';
+      }
+
+      modeText.innerHTML = bannerHtml;
+      btn.textContent = buttonLabel;
+      pillTextEl.textContent = pillText;
+    }
+
+    function showApiAlert(variant, title, message) {
+      const box = document.getElementById('apiAlertBox');
+      const styles =
+        variant === 'success'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          : 'bg-amber-50 border-amber-300 text-amber-950';
+      box.className = `mb-6 rounded-2xl p-4 border text-sm ${styles}`;
+      box.innerHTML = `<div class="font-bold">${escapeHtml(title)}</div><div class="text-xs sm:text-sm mt-0.5 opacity-90">${escapeHtml(message)}</div>`;
+    }
+
+    function hideApiAlert() {
+      const box = document.getElementById('apiAlertBox');
+      box.className = 'hidden mb-6 rounded-2xl p-4 border text-sm';
+      box.innerHTML = '';
+    }
+
+    /**
+     * Category & Filter Logic
+     */
+    function setCategory(categoryKey) {
+      activeCategory = categoryKey;
+      document.querySelectorAll('.category-pill').forEach((pill) => {
+        const isSelected = pill.getAttribute('data-category') === categoryKey;
+        pill.className = isSelected
+          ? 'category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-swiggy-orange text-white border-swiggy-orange shadow-xs'
+          : 'category-pill shrink-0 flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-200 hover:border-swiggy-orange';
+      });
+      applyFilters();
+    }
+
+    function setFilter(filterKey) {
+      activeFilter = filterKey;
+      document.querySelectorAll('.filter-chip').forEach((chip) => {
+        const isSelected = chip.getAttribute('data-filter') === filterKey;
+        chip.className = isSelected
+          ? 'filter-chip px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer bg-swiggy-charcoal text-white border-swiggy-charcoal shadow-2xs'
+          : 'filter-chip px-4 py-2 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer bg-white text-swiggy-charcoal border-gray-300 hover:border-swiggy-orange hover:text-swiggy-orange';
+      });
+      applyFilters();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      applyFilters();
+    }
+
+    function resetAllFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      const vegSwitch = document.getElementById('vegOnlySwitch');
+      if (vegSwitch) vegSwitch.checked = false;
+      activeCategory = 'ALL';
+      activeFilter = 'ALL';
+      setCategory('ALL');
+      setFilter('ALL');
+    }
+
+    function restaurantHasDietItem(restaurantId, wantVeg) {
+      const items = restaurantMenusCache[restaurantId];
+      if (!items || items.length === 0) return true;
+      return items.some((item) => Boolean(item.veg) === wantVeg);
+    }
+
+    function restaurantMatchesDishSearch(restaurantId, query) {
+      const items = restaurantMenusCache[restaurantId];
+      if (!items || items.length === 0) return false;
+      return items.some((item) => item.itemName.toLowerCase().includes(query));
+    }
+
+    function applyFilters() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const vegOnlyChecked = Boolean(document.getElementById('vegOnlySwitch')?.checked);
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', query.length === 0);
+
+      const filtered = restaurants.filter((r) => {
+        const matchesSearch =
+          !query ||
+          r.name.toLowerCase().includes(query) ||
+          r.cuisine.toLowerCase().includes(query) ||
+          restaurantMatchesDishSearch(r.id, query);
+
+        if (!matchesSearch) return false;
+
+        if (activeCategory !== 'ALL') {
+          const cats = r.categories || inferCategoriesFromCuisine(r.cuisine);
+          const matchesCat =
+            cats.includes(activeCategory) ||
+            r.cuisine.toLowerCase().includes(activeCategory.toLowerCase());
+          if (!matchesCat) return false;
+        }
+
+        if (vegOnlyChecked && !restaurantHasDietItem(r.id, true)) {
+          return false;
+        }
+
+        if (activeFilter === 'RATING_4_5') {
+          return Number(r.rating) >= 4.5;
+        }
+        if (activeFilter === 'FAST_DELIVERY') {
+          const maxMins = r.deliveryMinutesMax || parseMaxDeliveryMinutes(r.deliveryTime);
+          return maxMins <= 30;
+        }
+        if (activeFilter === 'NON_VEG') {
+          return restaurantHasDietItem(r.id, false);
+        }
+        return true;
+      });
+
+      renderRestaurantsGrid(filtered);
+    }
+
+    function renderRestaurantsGrid(list) {
+      const grid = document.getElementById('restaurantGrid');
+      const emptyState = document.getElementById('emptyState');
+      const countText = document.getElementById('resultsCountText');
+
+      countText.textContent = `Showing ${list.length} ${list.length === 1 ? 'restaurant' : 'restaurants'}`;
+
+      if (list.length === 0) {
+        grid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      grid.innerHTML = list
+        .map((r) => {
+          const safeName = escapeHtml(r.name);
+          const safeCuisine = escapeHtml(r.cuisine);
+          const safeTime = escapeHtml(r.deliveryTime);
+          const safeCost = escapeHtml(r.costForTwo || '₹500 for two');
+          const safeOffer = escapeHtml(r.offerBadge || 'FREE DELIVERY');
+          const safeUrl = escapeAttr(r.imageUrl || '');
+          const menuCount = (restaurantMenusCache[r.id] || []).length;
+          const fallbackSvg = encodeURIComponent(
+            `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360"><rect width="600" height="360" fill="#FFF3E8"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#FC8019">${safeName}</text><text x="50%" y="60%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#686B78">${safeCuisine}</text></svg>`
+          );
+
+          return `
+            <article
+              onclick="openRestaurantMenu(${r.id})"
+              class="group bg-white rounded-2xl border border-gray-200/80 overflow-hidden shadow-2xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col"
+            >
+              <div class="relative h-44 sm:h-48 w-full overflow-hidden bg-orange-50">
+                <img
+                  src="${safeUrl}"
+                  alt="${safeName}"
+                  loading="lazy"
+                  onerror="this.onerror=null; this.src='data:image/svg+xml;charset=utf-8,${fallbackSvg}';"
+                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+                <div class="absolute top-3 left-3">
+                  <span class="px-2.5 py-1 rounded-lg bg-swiggy-orange text-white text-[11px] font-extrabold tracking-wide shadow-sm">
+                    ${safeOffer}
+                  </span>
+                </div>
+                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3 flex items-end justify-between text-white">
+                  <span class="text-xs font-extrabold tracking-wide uppercase bg-black/55 backdrop-blur-xs px-2.5 py-1 rounded-lg">
+                    ${safeTime}
+                  </span>
+                  <span class="text-xs font-semibold opacity-95">${safeCost}</span>
+                </div>
+              </div>
+              <div class="p-4 flex-1 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="text-lg font-extrabold text-swiggy-charcoal group-hover:text-swiggy-orange transition leading-snug">
+                      ${safeName}
+                    </h3>
+                    <span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-swiggy-green text-white text-xs font-bold">
+                      ★ ${Number(r.rating).toFixed(1)}
+                    </span>
+                  </div>
+                  <p class="text-xs sm:text-sm text-swiggy-muted mt-1 line-clamp-1">${safeCuisine}</p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-swiggy-orange">
+                  <span>View Menu (${menuCount > 0 ? menuCount + ' items' : 'Explore'})</span>
+                  <span class="group-hover:translate-x-1 transition-transform">→</span>
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    /**
+     * Menu Modal Logic
+     */
+    async function openRestaurantMenu(restaurantId) {
+      const rest = restaurants.find((r) => r.id === restaurantId);
+      if (!rest) return;
+
+      activeMenuRestaurant = rest;
+      const vegOnlyChecked = Boolean(document.getElementById('vegOnlySwitch')?.checked);
+      activeMenuDietFilter = vegOnlyChecked ? 'VEG' : 'ALL';
+      updateMenuDietButtons();
+
+      document.getElementById('menuModalTitle').textContent = rest.name;
+      document.getElementById('menuModalRating').textContent = `★ ${Number(rest.rating).toFixed(1)}`;
+      document.getElementById('menuModalTime').textContent = rest.deliveryTime;
+      document.getElementById('menuModalCuisine').textContent = rest.cuisine;
+      updateMenuModalCartCount();
+
+      const container = document.getElementById('menuItemsContainer');
+      container.innerHTML = `<div class="py-10 text-center text-sm text-swiggy-muted">Loading menu...</div>`;
+      document.getElementById('menuModal').classList.remove('hidden');
+
+      let menuItems = restaurantMenusCache[restaurantId] || [];
+
+      if (dataSourceMode === 'BACKEND') {
+        try {
+          const res = await fetch(`${BACKEND_API_BASE}/menu/${restaurantId}`);
+          if (res.ok) {
+            const fetched = await res.json();
+            if (Array.isArray(fetched) && fetched.length > 0) {
+              menuItems = fetched.map((m, idx) => ({
+                id: m.id,
+                restaurantId: m.restaurantId || restaurantId,
+                restaurantName: rest.name,
+                itemName: m.itemName,
+                price: Number(m.price) || 0,
+                veg: Boolean(m.veg),
+                bestseller: idx < 2,
+                description: m.description || 'Freshly prepared chef special dish.',
+              }));
+              restaurantMenusCache[restaurantId] = menuItems;
+            }
+          }
+        } catch (err) {
+          // Fallback to cached menu items
+        }
+      }
+
+      renderMenuItemsList(menuItems);
+    }
+
+    function setMenuDietFilter(diet) {
+      activeMenuDietFilter = diet;
+      updateMenuDietButtons();
+      if (!activeMenuRestaurant) return;
+      renderMenuItemsList(restaurantMenusCache[activeMenuRestaurant.id] || []);
+    }
+
+    function updateMenuDietButtons() {
+      ['ALL', 'VEG', 'NON_VEG'].forEach((key) => {
+        const btn = document.getElementById(`menuDiet${key}`);
+        if (!btn) return;
+        if (key === activeMenuDietFilter) {
+          btn.className = 'px-2.5 py-1 rounded-lg font-semibold bg-swiggy-charcoal text-white cursor-pointer';
+        } else {
+          btn.className = 'px-2.5 py-1 rounded-lg font-semibold bg-white border border-gray-300 text-gray-700 hover:border-swiggy-orange cursor-pointer';
+        }
+      });
+    }
+
+    function renderMenuItemsList(items) {
+      const container = document.getElementById('menuItemsContainer');
+      const filtered = items.filter((item) => {
+        if (activeMenuDietFilter === 'VEG') return Boolean(item.veg);
+        if (activeMenuDietFilter === 'NON_VEG') return !Boolean(item.veg);
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="py-10 text-center text-sm text-swiggy-muted">No dishes match this filter for ${escapeHtml(activeMenuRestaurant?.name || 'this restaurant')}.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((item) => {
+          const isVeg = Boolean(item.veg);
+          const isBestseller = Boolean(item.bestseller);
+          const cartEntry = cart.find((c) => c.id === item.id);
+          const qty = cartEntry ? cartEntry.qty : 0;
+          const restName = activeMenuRestaurant ? activeMenuRestaurant.name : item.restaurantName || 'Restaurant';
+
+          const bestsellerBadge = isBestseller
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-extrabold">★ Bestseller</span>`
+            : '';
+
+          const actionControl =
+            qty > 0
+              ? `
+                <div class="inline-flex items-center border border-swiggy-green bg-emerald-50/70 rounded-lg overflow-hidden">
+                  <button
+                    type="button"
+                    onclick="changeCartQty(${item.id}, -1)"
+                    class="px-2.5 py-1.5 text-sm font-extrabold text-swiggy-green hover:bg-emerald-100 cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span class="px-2.5 py-1.5 text-xs font-extrabold text-swiggy-green">${qty}</span>
+                  <button
+                    type="button"
+                    onclick="changeCartQty(${item.id}, 1)"
+                    class="px-2.5 py-1.5 text-sm font-extrabold text-swiggy-green hover:bg-emerald-100 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              `
+              : `
+                <button
+                  type="button"
+                  onclick="addItemToCart(${item.id}, '${escapeJsString(item.itemName)}', ${Number(item.price)}, '${escapeJsString(restName)}', ${isVeg})"
+                  class="px-4 py-1.5 rounded-lg bg-white border border-gray-300 hover:border-swiggy-green hover:bg-emerald-50/40 text-swiggy-green font-extrabold text-xs sm:text-sm shadow-2xs transition cursor-pointer"
+                >
+                  ADD +
+                </button>
+              `;
+
+          return `
+            <div class="py-4 first:pt-0 last:pb-0 flex items-start justify-between gap-4">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="inline-flex items-center gap-1.5 text-xs font-bold ${isVeg ? 'text-emerald-700' : 'text-rose-600'}">
+                    <span class="w-3.5 h-3.5 rounded-xs border ${isVeg ? 'border-emerald-600' : 'border-rose-600'} flex items-center justify-center">
+                      <span class="w-2 h-2 rounded-full ${isVeg ? 'bg-emerald-600' : 'bg-rose-600'}"></span>
+                    </span>
+                    <span>${isVeg ? 'Veg' : 'Non-Veg'}</span>
+                  </div>
+                  ${bestsellerBadge}
+                </div>
+                <h4 class="text-base font-bold text-swiggy-charcoal">${escapeHtml(item.itemName)}</h4>
+                <div class="text-sm font-bold text-swiggy-charcoal">₹${Number(item.price)}</div>
+                <p class="text-xs text-swiggy-muted leading-relaxed">${escapeHtml(item.description || '')}</p>
+              </div>
+              <div class="shrink-0 pt-1">
+                ${actionControl}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function closeMenuModal() {
+      document.getElementById('menuModal').classList.add('hidden');
+      activeMenuRestaurant = null;
+    }
+
+    function updateMenuModalCartCount() {
+      const totalQty = cart.reduce((sum, i) => sum + i.qty, 0);
+      const el = document.getElementById('menuModalCartCount');
+      if (el) el.textContent = totalQty;
+    }
+
+    /**
+     * Cart Drawer & Quantity Logic
+     */
+    function openCartDrawer() {
+      const backdrop = document.getElementById('cartBackdrop');
+      const drawer = document.getElementById('cartDrawer');
+      backdrop.classList.remove('hidden');
+      drawer.classList.remove('translate-x-full');
+      requestAnimationFrame(() => {
+        backdrop.classList.remove('opacity-0');
+        backdrop.classList.add('opacity-100');
+      });
+      renderCartDrawer();
+    }
+
+    function closeCartDrawer() {
+      const backdrop = document.getElementById('cartBackdrop');
+      const drawer = document.getElementById('cartDrawer');
+      backdrop.classList.remove('opacity-100');
+      backdrop.classList.add('opacity-0');
+      drawer.classList.add('translate-x-full');
+      setTimeout(() => {
+        backdrop.classList.add('hidden');
+      }, 260);
+    }
+
+    function addItemToCart(id, name, price, restaurantName, veg) {
+      const existing = cart.find((i) => i.id === id);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({ id, name, price: Number(price), restaurantName, veg: Boolean(veg), qty: 1 });
+      }
+      persistAndSyncCart();
+      showToast(`Added "${name}" to cart`);
+    }
+
+    function changeCartQty(id, delta) {
+      const item = cart.find((i) => i.id === id);
+      if (!item) return;
+      item.qty += delta;
+      if (item.qty <= 0) {
+        cart = cart.filter((i) => i.id !== id);
+      }
+      persistAndSyncCart();
+    }
+
+    function persistAndSyncCart() {
+      saveToStorage('swiggy_preview_cart', cart);
+      updateCartBadges();
+      renderCartDrawer();
+      updateMenuModalCartCount();
+      if (activeMenuRestaurant) {
+        renderMenuItemsList(restaurantMenusCache[activeMenuRestaurant.id] || []);
+      }
+    }
+
+    function updateCartBadges() {
+      const count = cart.reduce((sum, i) => sum + i.qty, 0);
+      document.getElementById('cartCountBadge').textContent = count;
+      document.getElementById('cartSubtitle').textContent = `${count} ${count === 1 ? 'item' : 'items'} selected`;
+    }
+
+    /**
+     * Coupon & Bill Calculation Helpers
+     */
+    function quickFillCoupon(code) {
+      const input = document.getElementById('couponInput');
+      if (input) input.value = code;
+      applyCouponCode();
+    }
+
+    function applyCouponCode() {
+      const input = document.getElementById('couponInput');
+      const rawCode = (input ? input.value : '').trim().toUpperCase();
+      if (!rawCode) {
+        showToast('Enter a coupon code like SWIGGY50 or WELCOME100', 'info');
+        return;
+      }
+      const coupon = VALID_COUPONS[rawCode];
+      if (!coupon) {
+        showToast(`Invalid coupon "${rawCode}". Try SWIGGY50 or WELCOME100.`, 'error');
+        return;
+      }
+      const subtotal = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
+      if (subtotal < coupon.minOrder) {
+        showToast(`Add ₹${coupon.minOrder - subtotal} more to unlock ${coupon.code}!`, 'info');
+        return;
+      }
+      appliedCoupon = coupon;
+      renderCartDrawer();
+      showToast(`${coupon.code} applied! Saved ₹${coupon.discount} 🎉`);
+    }
+
+    function removeCouponCode() {
+      appliedCoupon = null;
+      const input = document.getElementById('couponInput');
+      if (input) input.value = '';
+      renderCartDrawer();
+      showToast('Coupon removed', 'info');
+    }
+
+    function calculateCartBill() {
+      const subtotal = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
+      if (subtotal === 0) {
+        return { subtotal: 0, deliveryFee: 0, gst: 0, discount: 0, grandTotal: 0 };
+      }
+      const deliveryFee = subtotal >= 399 ? 0 : 35;
+      const gst = Math.round(subtotal * 0.05);
+
+      let discount = 0;
+      if (appliedCoupon) {
+        if (subtotal >= appliedCoupon.minOrder) {
+          discount = appliedCoupon.discount;
+        } else {
+          appliedCoupon = null;
+        }
+      }
+
+      const grandTotal = Math.max(0, subtotal + deliveryFee + gst - discount);
+      return { subtotal, deliveryFee, gst, discount, grandTotal };
+    }
+
+    function renderCartDrawer() {
+      const listEl = document.getElementById('cartItemsList');
+      const subtotalEl = document.getElementById('cartSubtotal');
+      const deliveryFeeEl = document.getElementById('cartDeliveryFeeDisplay');
+      const gstEl = document.getElementById('cartGstDisplay');
+      const discountRowEl = document.getElementById('cartDiscountRow');
+      const discountEl = document.getElementById('cartDiscountDisplay');
+      const grandTotalEl = document.getElementById('cartGrandTotal');
+      const placeOrderBtn = document.getElementById('placeOrderBtn');
+      const couponBanner = document.getElementById('appliedCouponBanner');
+      const couponText = document.getElementById('appliedCouponText');
+
+      if (cart.length === 0) {
+        appliedCoupon = null;
+        if (couponBanner) couponBanner.classList.add('hidden');
+        listEl.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center py-12 px-4">
+            <div class="text-4xl mb-2">🛒</div>
+            <h4 class="font-bold text-swiggy-charcoal">Your cart is empty</h4>
+            <p class="text-xs text-swiggy-muted mt-1">Click any restaurant card and tap ADD + to add tasty dishes.</p>
+          </div>
+        `;
+        subtotalEl.textContent = '0';
+        deliveryFeeEl.textContent = '₹0';
+        if (gstEl) gstEl.textContent = '0';
+        if (discountRowEl) discountRowEl.classList.add('hidden');
+        grandTotalEl.textContent = '0';
+        placeOrderBtn.disabled = true;
+        return;
+      }
+
+      const bill = calculateCartBill();
+
+      subtotalEl.textContent = bill.subtotal;
+      deliveryFeeEl.textContent = bill.deliveryFee === 0 ? 'FREE' : `₹${bill.deliveryFee}`;
+      if (gstEl) gstEl.textContent = bill.gst;
+
+      if (bill.discount > 0 && appliedCoupon) {
+        discountRowEl.classList.remove('hidden');
+        discountEl.textContent = bill.discount;
+        couponBanner.classList.remove('hidden');
+        couponText.textContent = appliedCoupon.label;
+      } else {
+        discountRowEl.classList.add('hidden');
+        couponBanner.classList.add('hidden');
+      }
+
+      grandTotalEl.textContent = bill.grandTotal;
+      placeOrderBtn.disabled = false;
+
+      listEl.innerHTML = cart
+        .map(
+          (item) => `
+          <div class="bg-white border border-gray-200/90 rounded-xl p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-swiggy-muted truncate">${escapeHtml(item.restaurantName || 'Restaurant')}</div>
+              <div class="text-sm font-bold text-swiggy-charcoal truncate">${escapeHtml(item.name)}</div>
+              <div class="text-xs font-semibold text-swiggy-charcoal mt-0.5">
+                ₹${item.price} × ${item.qty} = <span class="text-swiggy-orange font-bold">₹${item.price * item.qty}</span>
+              </div>
+            </div>
+            <div class="inline-flex items-center border border-gray-300 rounded-lg overflow-hidden shrink-0">
+              <button
+                type="button"
+                onclick="changeCartQty(${item.id}, -1)"
+                class="px-2.5 py-1 text-sm font-bold hover:bg-gray-100 cursor-pointer"
+              >
+                −
+              </button>
+              <span class="px-2.5 py-1 text-xs font-extrabold">${item.qty}</span>
+              <button
+                type="button"
+                onclick="changeCartQty(${item.id}, 1)"
+                class="px-2.5 py-1 text-sm font-bold hover:bg-gray-100 cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    /**
+     * Checkout & Orders Logic
+     */
+    async function handleCheckoutSubmit(event) {
+      event.preventDefault();
+      const errBox = document.getElementById('checkoutErrorMsg');
+      errBox.classList.add('hidden');
+      errBox.textContent = '';
+
+      if (cart.length === 0) {
+        errBox.textContent = 'Please add at least one item to your cart before placing an order.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const customerName = document.getElementById('customerNameInput').value.trim();
+      const address = document.getElementById('deliveryAddressInput').value.trim();
+
+      if (!customerName || !address) {
+        errBox.textContent = 'Please enter both your name and delivery address.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const bill = calculateCartBill();
+      const totalAmount = bill.grandTotal;
+      const couponNote = appliedCoupon ? ` [Coupon: ${appliedCoupon.code}]` : '';
+      const itemsSummary = cart.map((i) => `${i.name} (x${i.qty})`).join(', ') + couponNote;
+
+      const newOrder = {
+        id: dataSourceMode === 'PREVIEW' ? `ORD-${Math.floor(1050 + Math.random() * 8900)}` : undefined,
+        customerName,
+        address,
+        itemsSummary,
+        totalAmount,
+        status: 'Order Confirmed & Preparing',
+        orderTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' • Today',
+      };
+
+      if (dataSourceMode === 'BACKEND') {
+        try {
+          const res = await fetch(`${BACKEND_API_BASE}/orders`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              customerName,
+              address,
+              itemsSummary,
+              totalAmount,
+            }),
+          });
+          if (res.ok) {
+            const saved = await res.json();
+            newOrder.id = saved.id || `DB-${Date.now()}`;
+            newOrder.status = saved.status || 'Order Confirmed & Preparing';
+          }
+        } catch (err) {
+          showToast('Backend unreachable; saved order in local preview history', 'info');
+        }
+      }
+
+      orders.unshift(newOrder);
+      saveToStorage('swiggy_preview_orders', orders);
+      updateOrdersBadge();
+
+      cart = [];
+      appliedCoupon = null;
+      const couponInput = document.getElementById('couponInput');
+      if (couponInput) couponInput.value = '';
+      persistAndSyncCart();
+      document.getElementById('checkoutForm').reset();
+      closeCartDrawer();
+
+      showToast(`Order ${newOrder.id || ''} placed! 🎉`);
+      openOrdersModal();
+    }
+
+    function updateOrdersBadge() {
+      document.getElementById('ordersBadge').textContent = orders.length;
+    }
+
+    async function refreshOrdersFromBackendSilently() {
+      if (dataSourceMode !== 'BACKEND') return;
+      try {
+        const res = await fetch(`${BACKEND_API_BASE}/orders`);
+        if (res.ok) {
+          const backendOrders = await res.json();
+          if (Array.isArray(backendOrders) && backendOrders.length > 0) {
+            orders = backendOrders
+              .slice()
+              .reverse()
+              .map((o) => ({
+                id: o.id,
+                customerName: o.customerName,
+                address: o.address,
+                itemsSummary: o.itemsSummary,
+                totalAmount: o.totalAmount,
+                status: o.status || 'Order Confirmed & Preparing',
+                orderTime: o.orderTime ? String(o.orderTime).replace('T', ' ').slice(0, 16) : 'Recent',
+              }));
+            saveToStorage('swiggy_preview_orders', orders);
+            updateOrdersBadge();
+          }
+        }
+      } catch (e) {
+        // Ignore silent refresh error
+      }
+    }
+
+    async function openOrdersModal() {
+      if (dataSourceMode === 'BACKEND') {
+        await refreshOrdersFromBackendSilently();
+      }
+      renderOrdersList();
+      document.getElementById('ordersModal').classList.remove('hidden');
+    }
+
+    function closeOrdersModal() {
+      document.getElementById('ordersModal').classList.add('hidden');
+    }
+
+    function renderOrdersList() {
+      const container = document.getElementById('ordersListContainer');
+      if (!orders || orders.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 bg-white rounded-2xl border border-gray-200">
+            <div class="text-4xl mb-2">📦</div>
+            <h4 class="font-bold text-swiggy-charcoal">No orders placed yet</h4>
+            <p class="text-xs text-swiggy-muted mt-1">Add dishes to your cart and place an order to see it here.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = orders
+        .map(
+          (o) => `
+          <div class="bg-white rounded-2xl border border-gray-200/90 p-4 shadow-2xs space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-extrabold text-swiggy-charcoal">Order #${escapeHtml(String(o.id))}</span>
+                <span class="text-xs text-swiggy-muted">• ${escapeHtml(o.orderTime || 'Just now')}</span>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                ${escapeHtml(o.status || 'Order Confirmed')}
+              </span>
+            </div>
+            <p class="text-sm font-semibold text-swiggy-charcoal">${escapeHtml(o.itemsSummary)}</p>
+            <div class="pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-swiggy-muted">
+              <div>
+                <span class="font-semibold text-gray-700">${escapeHtml(o.customerName)}</span> • ${escapeHtml(o.address)}
+              </div>
+              <div class="text-sm font-extrabold text-swiggy-charcoal">Total: ₹${Number(o.totalAmount)}</div>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    /**
+     * Helpers & Initialization
+     */
+    function handleBackdropClick(event, closeFn) {
+      if (event.target === event.currentTarget) {
+        closeFn();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeMenuModal();
+        closeCartDrawer();
+        closeOrdersModal();
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function escapeJsString(str) {
+      return String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderRestaurantsGrid(restaurants);
+      updateCartBadges();
+      updateOrdersBadge();
+      renderCartDrawer();
+    });
+  </script>
+</body>
+</html>
